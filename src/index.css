@@ -1,0 +1,57 @@
+body {
+  font-family: system-ui, sans-serif;
+  background: #fafafa;
+  margin: 0;
+}
+
+.app {
+  max-width: 400px;
+  margin: 40px auto;
+  padding: 20px;
+}
+
+.screen {
+  text-align: center;
+}
+
+.balance {
+  font-size: 48px;
+  margin-top: 40px;
+}
+
+.label {
+  color: #666;
+}
+
+.status {
+  color: #999;
+  margin-bottom: 40px;
+}
+
+nav {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 40px;
+}
+
+button {
+  padding: 8px 12px;
+}
+
+input, select {
+  width: 100%;
+  margin: 8px 0;
+  padding: 8px;
+}
+
+.pending {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+.footer {
+  margin-top: 40px;
+  color: #777;
+  font-size: 14px;
+}
