@@ -1,47 +1,78 @@
-// src/store.js
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { supabase } from "./supabase";
 
 export function useCapacitorStore() {
-  const [balance, setBalance] = useState(2430);
+  const [balance, setBalance] = useState(0);
   const [delayHours, setDelayHours] = useState(36);
   const [chargeRate, setChargeRate] = useState(0.03);
   const [withdrawals, setWithdrawals] = useState([]);
 
-  function requestWithdrawal(amount, reason) {
-    const now = Date.now();
-    setWithdrawals([
-      ...withdrawals,
-      {
-        id: crypto.randomUUID(),
-        amount,
-        reason,
-        requestedAt: now,
-        releaseAt: now + delayHours * 60 * 60 * 1000,
-        status: "pending",
-      },
-    ]);
-  }
+  useEffect(() => {
+    loadAll();
+  }, []);
 
-  function cancelWithdrawal(id) {
-    setWithdrawals(withdrawals.filter(w => w.id !== id));
-  }
+  // -------------------------
+  // Load everything from Supabase
+  // -------------------------
+  async function loadAll() {
+    const { data: bal } = await supabase
+      .from("balance")
+      .select("*")
+      .single();
 
-  function processReleases() {
-    const now = Date.now();
-    const releasable = withdrawals.filter(
-      w => w.status === "pending" && now >= w.releaseAt
-    );
+    const { data: settings } = await supabase
+      .from("settings")
+      .select("*")
+      .single();
 
-    if (releasable.length > 0) {
-      let total = 0;
-      releasable.forEach(w => (total += w.amount));
-      setBalance(b => b - total);
-      setWithdrawals(
-        withdrawals.map(w =>
-          now >= w.releaseAt ? { ...w, status: "released" } : w
-        )
-      );
+    const { data: w } = await supabase
+      .from("withdrawals")
+      .select("*")
+      .order("requested_at", { ascending: false });
+
+    let currentBalance = Number(bal.amount);
+
+    // Apply accrued charge to balance
+    if (settings) {
+      const now = new Date();
+      w.forEach((item) => {
+        if (item.status === "pending") {
+          const hoursPassed =
+            (now - new Date(item.requested_at)) / (1000 * 60 * 60);
+          const chargeMultiplier = Math.min(hoursPassed / delayHours, 1);
+          currentBalance += item.amount * chargeRate * chargeMultiplier;
+        }
+      });
     }
+
+    setBalance(currentBalance);
+    setDelayHours(settings.delay_hours);
+    setChargeRate(settings.charge_rate);
+    setWithdrawals(w || []);
+  }
+
+  // -------------------------
+  // Request a new withdrawal
+  // -------------------------
+  async function requestWithdrawal(amount, reason) {
+    const releaseAt = new Date(Date.now() + delayHours * 60 * 60 * 1000);
+
+    await supabase.from("withdrawals").insert({
+      amount,
+      reason,
+      release_at: releaseAt,
+      status: "pending",
+    });
+
+    loadAll();
+  }
+
+  // -------------------------
+  // Cancel a pending withdrawal
+  // -------------------------
+  async function cancelWithdrawal(id) {
+    await supabase.from("withdrawals").delete().eq("id", id);
+    loadAll();
   }
 
   return {
@@ -51,7 +82,6 @@ export function useCapacitorStore() {
     withdrawals,
     requestWithdrawal,
     cancelWithdrawal,
-    processReleases,
     setDelayHours,
     setChargeRate,
   };
